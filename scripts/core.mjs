@@ -20,7 +20,8 @@ const blockedFlags = new Set(['--chrome-profile', '--cookie-source', '--cookie-s
 export function valid([cmd, ...args], env = process.env) {
   if (!cmd || /[\x00-\x1f]/.test(cmd)) return false
   if (args.some(a => typeof a !== 'string' || !a.trim() || /[\x00-\x1f]/.test(a))) return false
-  if (cmd === 'login-sms') return args.length >= 1 && args.length <= 2 && !args[0].startsWith('-') && !(args[1]?.startsWith('-'))
+  if (cmd === 'setup') return !args.length || (args.length === 1 && ['--check', '--stdin'].includes(args[0]))
+  if (cmd === 'login-sms') return !args.length || (args.length === 1 && args[0] === '--code-stdin')
   if (zero.has(cmd)) return args.length === 0
   if (writeCommands.has(cmd)) {
     if (env.REDBOOK_SAFE_ALLOW_WRITE !== '1') return false

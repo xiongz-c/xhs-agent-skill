@@ -23,9 +23,7 @@ Run commands from the directory containing this file (or via a configured wrappe
 ## Authentication on `login_required`
 
 - **Local desktop available**: Ask the owner to sign in on Xiaohongshu and close the browser window when done, then run `node scripts/run.mjs login-browser` (timeout >= 6 minutes).
-- **Private interactive terminal**: Ask the owner to run `npm run login` themselves or configure upstream cookies (`REDBOOK_COOKIE_FILE`).
-- **Headless / container environment (agent-assisted SMS login)**: Only when the owner explicitly asks you to handle SMS login on their behalf:
-  1. Ask for the mainland China phone number if not provided, then run `node scripts/run.mjs login-sms "<phone>"`. Share the returned `screenshot` path with the owner if helpful and ask for the SMS code.
-  2. Once the owner provides the code, run `node scripts/run.mjs login-sms "<phone>" "<code>"`. Resume only if it returns `ok`.
+- For SMS login, first run `node scripts/run.mjs setup --check`. On `ok`, reuse the configured phone without asking. Only on `setup_required`, ask the owner to complete one-time private setup with `npm run setup` or configure `XHS_PHONE`. Report invalid configuration separately. Never print or request secrets in chat.
+- In a private terminal the owner can run `npm run login`. For headless login only after explicit consent, run `node scripts/run.mjs login-sms` once. On `sms_sent`, submit the code through private stdin to `node scripts/run.mjs login-sms --code-stdin`. Resume only on `ok`. Never pass secrets as arguments or retry SMS automatically.
 
 On `verification_required`, `permission_denied`, guest status, or an unexpected challenge, stop immediately and report the status. Do not retry automatically or substitute other websites.

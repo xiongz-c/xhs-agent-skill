@@ -1,15 +1,13 @@
 import { createInterface } from 'node:readline/promises'
 import { Writable } from 'node:stream'
-import { mkdirSync } from 'node:fs'
-import { join } from 'node:path'
 import { stdin, stderr } from 'node:process'
 import { spawn } from 'node:child_process'
-import { browser, profile, root } from './core.mjs'
+import { browser, profile } from './core.mjs'
 
 const origin = 'https://www.xiaohongshu.com'
 
 // The user types only in a private terminal. No arguments, chat messages or screenshots.
-async function prompt(label) {
+export async function prompt(label) {
   if (!stdin.isTTY || !stderr.isTTY) throw new Error('tty')
   const output = new Writable({ write(_chunk, _encoding, done) { done() } })
   const rl = createInterface({ input: stdin, output, terminal: true, historySize: 0 })
@@ -40,14 +38,6 @@ function launchOptions(executablePath) {
   }
 }
 
-async function saveScreenshot(page, label) {
-  const dir = process.env.REDBOOK_AUTH_SCREENSHOT_DIR || join(root, 'auth')
-  mkdirSync(dir, { recursive: true, mode: 0o700 })
-  const path = join(dir, `xhs-${label}-${Date.now()}.png`)
-  await page.screenshot({ path, fullPage: false })
-  return path
-}
-
 async function ensureConsentChecked(page) {
   const check = page.locator('input[type="checkbox"]').first()
   if (await check.isVisible().catch(() => false)) {
@@ -67,7 +57,7 @@ async function ensureConsentChecked(page) {
   }
 }
 
-export async function sms(page, ask) {
+export async function sms(page, ask, number) {
   const guard = () => {
     if (new URL(page.url()).origin !== origin) throw new Error('unexpected_origin')
   }
@@ -77,7 +67,6 @@ export async function sms(page, ask) {
   await phone.waitFor({ state: 'visible' })
   const consent = await ask('Review the terms on Xiaohongshu first. Type YES to agree and request one SMS (input hidden): ')
   if (consent !== 'YES') return 'cancelled'
-  const number = await ask('Your mainland China mobile number (hidden): ')
   if (!/^1[3-9]\d{9}$/.test(number)) return 'invalid_input'
   guard()
   await phone.fill(number)
@@ -96,7 +85,7 @@ export async function sms(page, ask) {
   return 'submitted'
 }
 
-export async function login() {
+export async function login(number) {
   if (!stdin.isTTY || !stderr.isTTY) return { status: 'terminal_required' }
   const executablePath = browser()
   if (!executablePath) return { status: 'browser_required' }
@@ -108,7 +97,7 @@ export async function login() {
     const page = context.pages()[0] || await context.newPage()
     page.setDefaultTimeout(12000)
     await page.goto(origin + '/explore', { waitUntil: 'domcontentloaded', timeout: 30000 })
-    return { status: await sms(page, prompt) }
+    return { status: await sms(page, prompt, number) }
   } catch {
     return { status: context ? 'login_incomplete' : 'browser_launch_failed' }
   } finally {
@@ -148,8 +137,7 @@ export async function smsLogin(number, code) {
     if (!code) {
       await page.getByText('获取验证码', { exact: true }).first().click()
       await page.waitForTimeout(1500)
-      const screenshot = await saveScreenshot(page, 'sms-requested')
-      return { status: 'sms_sent', screenshot }
+      return { status: 'sms_sent' }
     }
 
     await page.getByPlaceholder(/验证码/).first().fill(code)
@@ -159,10 +147,7 @@ export async function smsLogin(number, code) {
     guard()
     return { status: 'submitted' }
   } catch {
-    const screenshot = page ? await saveScreenshot(page, 'login-error').catch(() => undefined) : undefined
-    return context
-      ? { status: 'login_incomplete', ...(screenshot ? { screenshot } : {}) }
-      : { status: 'browser_launch_failed' }
+    return { status: context ? 'login_incomplete' : 'browser_launch_failed' }
   } finally {
     if (context) await context.close()
   }
