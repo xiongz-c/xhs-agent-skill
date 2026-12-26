@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, readdirSync, rmSync, existsSync, mkdirSync, writeFileSync, cpSync } from 'node:fs'
+import { mkdtempSync, statSync, readFileSync, readdirSync, rmSync, existsSync, mkdirSync, writeFileSync, cpSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -78,7 +78,7 @@ test('no-browser CLI contract with a synthetic upstream and isolated HOME', t =>
     return JSON.parse(res.stdout)
   }
   assert.deepEqual(run('doctor'), {status:'login_required', browserFound:false, playwright:false})
-  assert.equal(run('login').status, 'terminal_required')
+  assert.equal(run('login').status, 'setup_required')
   mkdirSync(join(dir,'.redbook'))
   writeFileSync(join(dir,'.redbook/cookies.json'), '{}')
   assert.deepEqual(run('doctor'), {status:'ok'})
@@ -106,9 +106,10 @@ test('expanded read commands and opt-in write commands validation', () => {
 })
 
 test('login-sms validation and invalid input handling', async () => {
-  assert.ok(valid(['login-sms', '13800138000']))
-  assert.ok(valid(['login-sms', '13800138000', '123456']))
-  assert.equal(valid(['login-sms']), false)
+  assert.ok(valid(['login-sms']))
+  assert.ok(valid(['login-sms', '--code-stdin']))
+  assert.equal(valid(['login-sms', '13800138000']), false)
+  assert.equal(valid(['login-sms', '13800138000', '123456']), false)
   assert.equal(valid(['login-sms', '--help']), false)
   assert.equal(valid(['login-sms', '13800138000', '123456', 'extra']), false)
   const { smsLogin } = await import('../scripts/login.mjs')
@@ -160,4 +161,36 @@ test('write commands fail closed with write_disabled unless enabled', t => {
   })
   assert.equal(res.status, 1)
   assert.deepEqual(JSON.parse(res.stdout), { status: 'write_disabled' })
+})
+
+test('private setup is idempotent across processes and shared by both SMS flows', t => {
+  const dir = temp(t)
+  const file = join(dir, 'persistent', 'phone')
+  const sample = '13800138000'
+  function check(args, status, input = '', env = {}) {
+    const res = spawnSync(process.execPath, ['scripts/run.mjs', ...args], {
+      input, encoding: 'utf8', env: {
+        HOME: dir, REDBOOK_SAFE_HOME: temp(t), PATH: '', XHS_PHONE_FILE: file,
+        CHROMIUM_PATH: join(dir, 'absent'), ...env
+      }
+    })
+    assert.equal(res.stderr, '')
+    assert.equal(res.status, status === 'ok' ? 0 : 1)
+    assert.deepEqual(JSON.parse(res.stdout), { status })
+  }
+  check(['setup', '--check'], 'setup_required')
+  check(['login-sms'], 'setup_required')
+  check(['setup', '--stdin'], 'invalid_phone', 'bad')
+  check(['setup', '--check'], 'ok', '', { XHS_PHONE: sample })
+  assert.equal(existsSync(file), false)
+  check(['setup', '--stdin'], 'ok', sample)
+  if (process.platform !== 'win32') assert.equal(statSync(file).mode & 0o777, 0o600)
+  check(['setup', '--stdin'], 'ok', '13900139000')
+  assert.equal(readFileSync(file, 'utf8').trim(), sample)
+  check(['setup', '--check'], 'ok')
+  check(['login'], 'terminal_required')
+  check(['login-sms'], 'browser_required')
+  check(['login-sms'], 'invalid_phone', '', { XHS_PHONE: 'invalid' })
+  check(['login-sms', '--code-stdin'], 'invalid_input')
+  check(['login-sms', '--code-stdin'], 'browser_required', '123456')
 })

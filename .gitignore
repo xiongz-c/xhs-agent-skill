@@ -9,3 +9,4 @@ cookies*.json
 .redbook*/
 .local/
 .DS_Store
+/xhs-phone

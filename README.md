@@ -23,10 +23,9 @@ With an existing upstream saved login, you can install only the query dependenci
 
 - **Existing setup** — Uses the upstream saved login under `~/.redbook/cookies.json` or the file selected by `REDBOOK_COOKIE_FILE`. Keep this file private.
 - **Agent-assisted desktop login** — On a local machine with a desktop, the agent can start `node scripts/run.mjs login-browser` without Playwright. Sign in on Xiaohongshu and close the window within five minutes. On headless Linux this returns `desktop_required`.
-- **Interactive terminal SMS helper** — Run `npm run login` in a private interactive terminal. Prompts for consent, phone number, and SMS code are hidden.
-- **Headless / container two-step SMS login** — For headless servers or containers without a TTY or desktop:
-  1. `node scripts/run.mjs login-sms "<phone>"` — requests an SMS code and returns `{"status":"sms_sent","screenshot":"..."}`.
-  2. `node scripts/run.mjs login-sms "<phone>" "<code>"` — submits the code, verifies with `whoami`, selects the profile, and exports cookies to `REDBOOK_COOKIE_FILE` if configured.
+- **One-time SMS setup** — Set `XHS_PHONE` in a persistent private environment or run `npm run setup` in a private terminal. For unattended setup pipe a secret into `node scripts/run.mjs setup --stdin`. Only a missing configuration prompts or creates a file. Use an 11-digit mainland China mobile number. Check with `node scripts/run.mjs setup --check` without sending an SMS.
+- **Persistence** — The environment takes precedence. An invalid value stops login. Otherwise setup and login share `XHS_PHONE_FILE` (absolute path, default `$REDBOOK_SAFE_HOME/xhs-phone`). Mount its directory across container rebuilds. Keep the plain text file private (0600 on Unix). To rotate, update the configured source directly.
+- **Login** — Run `npm run login` interactively. For headless login with explicit consent, run `node scripts/run.mjs login-sms` once. After `sms_sent`, pipe the code privately to `node scripts/run.mjs login-sms --code-stdin`. This replaces positional phone/code arguments and disables login screenshots. An empty code fails without requesting another SMS.
 - **Challenges** — Stop on verification prompts, layout changes, or missing messages. Never share cookies, tokens, or raw session data.
 
 ## Usage
@@ -64,7 +63,6 @@ Write commands (`post`, `comment`, `reply`, `batch-reply`, `collect`, `uncollect
 | `REDBOOK_COOKIE_FILE` | Optional path for upstream cookies (used directly or synced on `login-sms`) |
 | `CHROMIUM_PATH` | Optional absolute browser executable override |
 | `REDBOOK_NO_SANDBOX` | Set to `1` in Docker/containers where Chromium sandbox is unavailable |
-| `REDBOOK_AUTH_SCREENSHOT_DIR` | Optional directory for `login-sms` screenshots, default `$REDBOOK_SAFE_HOME/auth` |
 | `REDBOOK_SAFE_ALLOW_WRITE` | Set to `1` to allow write commands (`post`, `like`, `comment`, etc.) |
 | `REDBOOK_SAFE_JITTER_PCT` | Cooldown jitter percentage (`0`–`100`), default `50` |
 | `REDBOOK_SAFE_DISABLE` | Set to `1` only for emergency debugging to skip cooldown delays |

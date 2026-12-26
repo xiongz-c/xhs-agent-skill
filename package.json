@@ -8,6 +8,7 @@
   "engines": { "node": ">=22" },
   "scripts": {
     "test": "node --test",
+    "setup": "node scripts/run.mjs setup",
     "doctor": "node scripts/run.mjs doctor",
     "login": "node scripts/run.mjs login"
   },
